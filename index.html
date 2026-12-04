@@ -380,7 +380,7 @@
           <div class="p-3 rounded-xl border-2 border-zinc-200 bg-zinc-50/70 space-y-2.5">
             <label class="flex items-center justify-between p-2 rounded-lg bg-white border border-zinc-200 hover:border-purple-400 text-xs font-bold text-zinc-900 cursor-pointer select-none shadow-2xs transition">
               <span>Include Freight / Cartage</span>
-              <input id="includeFreightCheck" type="checkbox" class="w-5 h-5 accent-purple-600 rounded cursor-pointer" />
+              <input id="includeFreightCheck" type="checkbox" checked class="w-5 h-5 accent-purple-600 rounded cursor-pointer" />
             </label>
             <div class="grid grid-cols-2 gap-2">
               <div class="col-span-2">
@@ -549,9 +549,11 @@
         </div>
       </div>
 
-      <!-- A4 Letterhead Multi-Page Preview -->
-      <div class="print-only-container overflow-x-auto pb-4">
-        <div id="letterheadPages" class="flex flex-col items-center gap-6"></div>
+      <!-- A4 Letterhead Multi-Page Preview (Auto-scaled to fit mobile screens) -->
+      <div id="previewOuterWrap" class="print-only-container w-full overflow-hidden pb-4 flex justify-center">
+        <div id="previewScaleBox" style="transform-origin: top left;">
+          <div id="letterheadPages" class="flex flex-col items-center gap-6"></div>
+        </div>
       </div>
     </section>
   </main>
@@ -717,7 +719,7 @@
       gsbThickness: 4,
       gsbThicknessUnit: 'inches',
       baseMaterialRate: 0,
-      includeFreight: false,
+      includeFreight: true,
       freightMode: 'included',
       freightAmount: 0,
       includeGst: true,
@@ -1549,6 +1551,7 @@
         if (lbl) lbl.textContent = `Page ${idx + 1} of ${totalPages}`;
       });
       $('pageCountBadge').textContent = totalPages === 1 ? '1 Page' : `${totalPages} Pages`;
+      fitA4PreviewToScreen();
 
 
     }
@@ -1596,6 +1599,33 @@
     }
 
     // ==================== TAB SWITCHING ====================
+    function fitA4PreviewToScreen() {
+      const outer = $('previewOuterWrap');
+      const scaleBox = $('previewScaleBox');
+      const pagesEl = $('letterheadPages');
+      if (!outer || !scaleBox || !pagesEl) return;
+      const availW = outer.clientWidth || window.innerWidth - 24;
+      const scale = availW < 800 ? Math.max(0.32, (availW - 4) / 794) : 1;
+      if (scale < 1) {
+        scaleBox.style.width = '794px';
+        scaleBox.style.transform = `scale(${scale})`;
+        scaleBox.style.transformOrigin = 'top left';
+        const scaledW = Math.round(794 * scale);
+        const scaledH = Math.ceil(pagesEl.scrollHeight * scale);
+        outer.style.display = 'block';
+        scaleBox.style.marginLeft = `${Math.max(0, Math.floor((availW - scaledW) / 2))}px`;
+        scaleBox.style.height = `${scaledH}px`;
+      } else {
+        scaleBox.style.width = '';
+        scaleBox.style.transform = '';
+        scaleBox.style.marginLeft = '';
+        scaleBox.style.height = '';
+        outer.style.display = 'flex';
+      }
+    }
+
+    window.addEventListener('resize', fitA4PreviewToScreen);
+
     function switchTab(tabName) {
       state.activeTab = tabName;
       document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
