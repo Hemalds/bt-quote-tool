@@ -5,13 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <title>BT Quote Generator</title>
-  <meta name="theme-color" content="#7e3af2" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="BT Quote" />
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -243,6 +236,30 @@
       <button id="btnAddKerbItem" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-50 text-emerald-700 border-2 border-dashed border-emerald-300 hover:bg-emerald-100 hover:border-emerald-400 transition">
         <i data-lucide="plus-circle" class="w-4 h-4"></i>
         Add Another Kerb Item
+      </button>
+
+      <!-- Custom / Empty Items Header -->
+      <div class="pt-2 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-zinc-900 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+            Additional / Custom Items
+          </h2>
+          <p class="text-xs text-zinc-500">Add empty items with any custom description, specification, and unit (e.g. Nos, Bag, Trip, MT, Cu.ft., LS).</p>
+        </div>
+        <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border-2 border-amber-200 bg-amber-50/70 hover:bg-amber-100/70 text-xs font-bold text-amber-900 cursor-pointer select-none transition">
+          <input id="includeCustomCheck" type="checkbox" checked class="w-4 h-4 accent-amber-600 rounded cursor-pointer" />
+          Include Custom Items in Quote
+        </label>
+      </div>
+
+      <!-- Custom / Empty Item Cards -->
+      <div id="customItemList" class="space-y-3"></div>
+
+      <!-- Add Custom / Empty Item -->
+      <button id="btnAddCustomItem" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-amber-50 text-amber-800 border-2 border-dashed border-amber-300 hover:bg-amber-100 hover:border-amber-400 transition">
+        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+        Add Empty / Custom Item
       </button>
 
       <!-- Optional Services: Base Prep, Fixing, Freight & GST -->
@@ -641,6 +658,7 @@
     ];
 
     const KERB_UNIT_LABELS = { rft: 'R.ft.', rmtr: 'R.mtr.', pcs: 'Pcs' };
+    const CUSTOM_UNIT_PRESETS = ['Nos', 'Pcs', 'Bag', 'Trip', 'MT', 'Cu.ft.', 'Sq.ft.', 'Sq.mtr.', 'R.ft.', 'R.mtr.', 'LS', 'Set', 'Hrs', 'Day'];
 
     const DEFAULT_NOTE = 'Quantities mentioned are approximate; final billing will be done as per actuals. Colors shown in the catalogue are limited by the printing process and may not exactly match actual products. Shade variations are inherent in concrete products, and Blue, Green & Black shades tend to fade faster than others.';
 
@@ -660,6 +678,7 @@
     // ==================== STATE ====================
     let nextItemId = 2;
     let nextKerbId = 2;
+    let nextCustomId = 1;
     let nextShadeId = 10;
 
     function createDefaultPaverItem(overrides = {}) {
@@ -697,6 +716,18 @@
       };
     }
 
+    function createDefaultCustomItem(overrides = {}) {
+      return {
+        id: nextCustomId++,
+        desc: '',
+        spec: '',
+        qty: 0,
+        unit: '',
+        rate: 0,
+        ...overrides
+      };
+    }
+
     let state = {
       unit: 'navsari',
       activeTab: 'build',
@@ -704,6 +735,8 @@
       paverItems: [createDefaultPaverItem()],
       includeKerb: true,
       kerbItems: [createDefaultKerbItem()],
+      includeCustom: true,
+      customItems: [],
       includeFixing: false,
       fixingMode: 'labor',
       beddingThickness: 40,
@@ -1013,6 +1046,27 @@
         }
       }
 
+      const rawCustomItems = Array.isArray(state.customItems) ? state.customItems : [];
+      const computedCustoms = rawCustomItems.map((c) => {
+        const qty = parseFloat(c.qty) || 0;
+        const rate = parseFloat(c.rate) || 0;
+        const amount = qty * rate;
+        const unitLabel = (c.unit || '').trim();
+        const descText = (c.desc || '').trim();
+        const specText = (c.spec || '').trim();
+        if (state.includeCustom !== false && (descText !== '' || specText !== '' || qty > 0 || rate > 0)) {
+          lineItems.push({
+            desc: descText || 'Custom Item',
+            finish: specText,
+            qty,
+            unit: unitLabel,
+            rate,
+            amount
+          });
+        }
+        return { ...c, qty, rate, amount, unitLabel, descText, specText };
+      });
+
       const subTotal = lineItems.reduce((acc, item) => acc + item.amount, 0);
       const gst = state.includeGst ? subTotal * 0.18 : 0;
       const grandTotal = subTotal + gst;
@@ -1020,6 +1074,7 @@
       return {
         computedPavers,
         computedKerbs,
+        computedCustoms,
         totalNetPaverSqft,
         totalGrossPaverSqft,
         selectedAreaUnitLabel,
@@ -1038,6 +1093,7 @@
     function renderStaticInputs() {
       $('includePaverCheck').checked = state.includePaver;
       $('includeKerbCheck').checked = state.includeKerb;
+      $('includeCustomCheck').checked = state.includeCustom !== false;
       $('includeFixingCheck').checked = state.includeFixing;
       $('fixingMode').value = state.fixingMode;
       $('beddingThickness').value = state.beddingThickness;
@@ -1563,6 +1619,72 @@
 
     }
 
+    function renderCustomItems(calc) {
+      const container = $('customItemList');
+      const items = calc.computedCustoms || [];
+      if (items.length === 0) {
+        container.innerHTML = '';
+        return;
+      }
+      container.innerHTML = items.map((c, idx) => {
+        const escDesc = (c.desc || '').replace(/"/g, '&quot;');
+        const escSpec = (c.spec || '').replace(/"/g, '&quot;');
+        const escUnit = (c.unit || '').replace(/"/g, '&quot;');
+        return `
+          <div class="bg-white rounded-xl border border-zinc-200 p-4 shadow-xs space-y-3 ${state.includeCustom === false ? 'opacity-60' : ''}" data-custom-id="${c.id}">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-xs font-bold shrink-0">Custom Item ${idx + 1}</span>
+                <span class="text-sm font-bold text-zinc-900 truncate" data-c-title>${c.descText || 'Empty Item'}</span>
+                <span class="text-xs font-semibold text-amber-700 shrink-0" data-c-amt-hdr>(₹${fmtINR(c.amount)})</span>
+              </div>
+              <button type="button" data-action="delete-custom-item" class="text-xs text-rose-600 hover:text-rose-800 font-medium inline-flex items-center gap-1 shrink-0">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Remove
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div class="sm:col-span-4">
+                <label class="block text-[11px] font-medium text-zinc-600 mb-1">Description / Item Name</label>
+                <input type="text" data-cfield="desc" value="${escDesc}" placeholder="e.g. River Sand, Drain Cover, Unloading..." class="w-full rounded-lg border border-zinc-300 px-2.5 py-2 text-xs font-semibold focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+              </div>
+
+              <div class="sm:col-span-3">
+                <label class="block text-[11px] font-medium text-zinc-600 mb-1">Specifications</label>
+                <input type="text" data-cfield="spec" value="${escSpec}" placeholder="Optional details / grade..." class="w-full rounded-lg border border-zinc-300 px-2.5 py-2 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+              </div>
+
+              <div class="sm:col-span-2 grid grid-cols-2 sm:grid-cols-1 lg:grid-cols-2 gap-1.5">
+                <div>
+                  <label class="block text-[11px] font-medium text-zinc-600 mb-1">Qty</label>
+                  <input type="number" step="0.01" min="0" data-cfield="qty" value="${c.qty}" class="w-full rounded-lg border border-zinc-300 px-2 py-2 text-xs font-bold focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-zinc-600 mb-1">Rate (₹)</label>
+                  <input type="number" step="0.01" min="0" data-cfield="rate" value="${c.rate}" class="w-full rounded-lg border border-zinc-300 px-2 py-2 text-xs font-semibold focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+                </div>
+              </div>
+
+              <div class="sm:col-span-3">
+                <label class="block text-[11px] font-medium text-zinc-600 mb-1">Custom Unit</label>
+                <div class="flex items-center gap-1">
+                  <input type="text" data-cfield="unit" value="${escUnit}" placeholder="e.g. Nos, Bag, LS" class="w-full rounded-lg border border-zinc-300 px-2.5 py-2 text-xs font-semibold focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+                  <select data-cfield="unitPreset" aria-label="Pick common unit" class="w-9 shrink-0 rounded-lg border border-zinc-300 px-1 py-2 text-xs bg-zinc-50 hover:bg-amber-50 focus:ring-2 focus:ring-amber-500 focus:outline-none cursor-pointer">
+                    <option value="">▾</option>
+                    ${CUSTOM_UNIT_PRESETS.map((u) => `<option value="${u}">${u}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end text-xs text-zinc-500 pt-1">
+              <span>Line Amount: <strong class="text-zinc-900" data-c-amt>₹${fmtINR(c.amount)}</strong></span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
     function updateSummaryAndOutputs(calc) {
       $('topPaverSqft').textContent = state.includePaver ? `${fmtInt(calc.totalGrossPaverSqft)} sq.ft` : 'Excluded';
       if (!state.includeKerb) {
@@ -1597,10 +1719,11 @@
       renderLetterheadAndWhatsApp(calc);
     }
 
-    function updateAll(reRenderPavers = true, reRenderKerbs = true) {
+    function updateAll(reRenderPavers = true, reRenderKerbs = true, reRenderCustoms = true) {
       const calc = computeTotals();
       if (reRenderPavers) renderPaverItems(calc);
       if (reRenderKerbs) renderKerbItems(calc);
+      if (reRenderCustoms) renderCustomItems(calc);
       updateSummaryAndOutputs(calc);
       if (window.lucide) lucide.createIcons();
     }
@@ -1684,6 +1807,13 @@
       }));
       updateAll(false, true);
       showToast('Added kerb item');
+    });
+
+    $('btnAddCustomItem').addEventListener('click', () => {
+      if (!Array.isArray(state.customItems)) state.customItems = [];
+      state.customItems.push(createDefaultCustomItem());
+      updateAll(false, false, true);
+      showToast('Added empty custom item');
     });
 
     // Unified Paver Item List delegation
@@ -1857,6 +1987,54 @@
     $('includeKerbCheck').addEventListener('change', (e) => {
       state.includeKerb = e.target.checked;
       updateAll(false, true);
+    });
+
+    $('includeCustomCheck').addEventListener('change', (e) => {
+      state.includeCustom = e.target.checked;
+      updateAll(false, false, true);
+    });
+
+    $('customItemList').addEventListener('input', (e) => {
+      const card = e.target.closest('[data-custom-id]');
+      if (!card) return;
+      if (!Array.isArray(state.customItems)) return;
+      const c = state.customItems.find((x) => x.id === Number(card.dataset.customId));
+      if (!c) return;
+      const cf = e.target.dataset.cfield;
+      if (!cf || cf === 'unitPreset') return;
+      c[cf] = (cf === 'qty' || cf === 'rate') ? (parseFloat(e.target.value) || 0) : e.target.value;
+      const calc = computeTotals();
+      const cc = (calc.computedCustoms || []).find((x) => x.id === c.id);
+      if (cc) {
+        const tEl = card.querySelector('[data-c-title]');
+        const aHdr = card.querySelector('[data-c-amt-hdr]');
+        const aEl = card.querySelector('[data-c-amt]');
+        if (tEl) tEl.textContent = cc.descText || 'Empty Item';
+        if (aHdr) aHdr.textContent = `(₹${fmtINR(cc.amount)})`;
+        if (aEl) aEl.textContent = `₹${fmtINR(cc.amount)}`;
+      }
+      updateSummaryAndOutputs(calc);
+    });
+
+    $('customItemList').addEventListener('change', (e) => {
+      const card = e.target.closest('[data-custom-id]');
+      if (!card) return;
+      if (!Array.isArray(state.customItems)) return;
+      const c = state.customItems.find((x) => x.id === Number(card.dataset.customId));
+      if (!c) return;
+      if (e.target.dataset.cfield === 'unitPreset' && e.target.value) {
+        c.unit = e.target.value;
+        e.target.value = '';
+        updateAll(false, false, true);
+      }
+    });
+
+    $('customItemList').addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-action="delete-custom-item"]');
+      if (!delBtn || !Array.isArray(state.customItems)) return;
+      const card = delBtn.closest('[data-custom-id]');
+      state.customItems = state.customItems.filter((x) => x.id !== Number(card.dataset.customId));
+      updateAll(false, false, true);
     });
 
     $('kerbItemList').addEventListener('input', (e) => {
@@ -2194,8 +2372,7 @@
               </td>
             </tr>
           </table>
-        
-</body>
+        </body>
         </html>
       `;
 
@@ -2309,8 +2486,11 @@
         const item = list[Number(loadBtn.dataset.loadIdx)];
         if (item && item.snapshot) {
           state = item.snapshot;
+          if (!Array.isArray(state.customItems)) state.customItems = [];
+          if (state.includeCustom === undefined) state.includeCustom = true;
+          nextCustomId = Math.max(nextCustomId, ...state.customItems.map((x) => (Number(x.id) || 0) + 1), 1);
           renderStaticInputs();
-          updateAll(true, true);
+          updateAll(true, true, true);
           $('savedModal').classList.add('hidden');
           showToast('Quotation loaded');
         }
@@ -2324,6 +2504,8 @@
     $('btnResetSample').addEventListener('click', () => {
       state.paverItems = [createDefaultPaverItem({ area: 0, shades: [{ id: nextShadeId++, name: 'Grey', pct: 100, directQty: 0, rateOverride: '' }] })];
       state.kerbItems = [createDefaultKerbItem({ qty: 0 })];
+      state.includeCustom = true;
+      state.customItems = [];
       state.clientName = '';
       state.architectName = '';
       state.siteLocation = '';
@@ -2337,16 +2519,6 @@
     // ==================== INIT ====================
     renderStaticInputs();
     updateAll(true, true);
-  </script>
-
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js')
-          .then((reg) => console.log('SW registered:', reg.scope))
-          .catch((err) => console.warn('SW registration failed:', err));
-      });
-    }
   </script>
 </body>
 </html>
